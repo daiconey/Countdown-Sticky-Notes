@@ -135,7 +135,11 @@
 
         <div class="mt-auto text-center pb-4 space-y-3">
             <button onclick="goToToday()" class="text-sm text-blue-500 hover:text-blue-700 underline block w-full">今日に戻る</button>
-            <!-- 設定ボタンを追加 -->
+            <!-- 使い方ボタン（新規） -->
+            <button onclick="openHelpModal()" class="text-sm text-slate-400 hover:text-slate-600 flex items-center justify-center w-full">
+                <i class="fa-solid fa-circle-question mr-1"></i>使い方
+            </button>
+            <!-- 設定ボタン -->
             <button onclick="openSettingsModal()" class="text-sm text-slate-400 hover:text-slate-600 flex items-center justify-center w-full">
                 <i class="fa-solid fa-gear mr-1"></i>設定 (APIキー)
             </button>
@@ -228,7 +232,59 @@
         </div>
     </div>
 
-    <!-- 設定モーダル（追加） -->
+    <!-- 使い方モーダル（追加） -->
+    <div id="helpModal" class="modal">
+        <div class="bg-white rounded-2xl shadow-2xl p-6 w-11/12 max-w-md transform transition-all scale-100 h-auto max-h-[80vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-bold text-slate-700"><i class="fa-solid fa-book-open mr-2 text-blue-500"></i>使い方ガイド</h3>
+                <button onclick="closeHelpModal()" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-times text-xl"></i>
+                </button>
+            </div>
+            
+            <div class="space-y-6 text-sm text-slate-600">
+                <!-- 1. 手動追加 -->
+                <div>
+                    <h4 class="font-bold text-slate-800 mb-1 flex items-center">
+                        <span class="bg-blue-100 text-blue-600 w-6 h-6 rounded-full flex items-center justify-center mr-2 text-xs">1</span>
+                        カレンダーから追加
+                    </h4>
+                    <p class="pl-8">日付をクリックして、イベント名を入力すると付箋が作れます。</p>
+                </div>
+
+                <!-- 2. AI追加 -->
+                <div>
+                    <h4 class="font-bold text-slate-800 mb-1 flex items-center">
+                        <span class="bg-purple-100 text-purple-600 w-6 h-6 rounded-full flex items-center justify-center mr-2 text-xs">2</span>
+                        AIでスマート追加
+                    </h4>
+                    <p class="pl-8 mb-2">「来週の土曜日は旅行」のように入力すると、AIが自動で日付を判断します。</p>
+                    <div class="pl-8 bg-slate-50 p-3 rounded-lg border border-slate-200">
+                        <p class="text-xs font-bold mb-1 text-slate-500">⚠️ 利用にはAPIキーが必要です</p>
+                        <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-blue-500 hover:underline flex items-center font-bold">
+                            <i class="fa-solid fa-external-link-alt mr-1"></i>APIキーを取得する (Google)
+                        </a>
+                        <p class="text-xs text-slate-400 mt-1">取得したキーは「設定」から登録してください。</p>
+                    </div>
+                </div>
+
+                <!-- 3. 削除 -->
+                <div>
+                    <h4 class="font-bold text-slate-800 mb-1 flex items-center">
+                        <span class="bg-red-100 text-red-600 w-6 h-6 rounded-full flex items-center justify-center mr-2 text-xs">3</span>
+                        削除
+                    </h4>
+                    <p class="pl-8">付箋の右上の「×」ボタンで削除できます。</p>
+                </div>
+            </div>
+
+            <div class="mt-6">
+                <button onclick="closeHelpModal()" class="w-full py-2 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 transition font-bold">閉じる</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 設定モーダル -->
     <div id="settingsModal" class="modal">
         <div class="bg-white rounded-2xl shadow-2xl p-6 w-11/12 max-w-md transform transition-all scale-100">
             <div class="flex justify-between items-center mb-4">
@@ -311,6 +367,15 @@
 
         function updateNoteCount() {
             document.getElementById('noteCount').textContent = events.length;
+        }
+
+        // --- 使い方モーダル関連 ---
+        function openHelpModal() {
+            document.getElementById('helpModal').classList.add('active');
+        }
+
+        function closeHelpModal() {
+            document.getElementById('helpModal').classList.remove('active');
         }
 
         // --- 設定モーダル関連 ---
