@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>あと何日？カウントダウン付箋</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Zen Maru Gothic', sans-serif;
+            background-color: #f3f4f6;
+        }
+        /* スクロールバー調整 */
+        .calendar-wrapper {
+            scrollbar-width: thin;
+        }
+        
+        .calendar-day {
+            aspect-ratio: 1;
+            transition: all 0.2s;
+        }
+        .calendar-day:hover:not(.empty) {
+            background-color: #dbeafe;
+            cursor: pointer;
+            transform: scale(1.05);
+            z-index: 10;
+            border-radius: 8px;
+        }
+        .note-card {
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .note-card:hover {
+            transform: translateY(-4px) rotate(1deg);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        /* 付箋のような軽い傾き */
+        .note-card:nth-child(odd) { transform: rotate(-1deg); }
+        .note-card:nth-child(even) { transform: rotate(1deg); }
+        .note-card:hover:nth-child(odd) { transform: rotate(0deg) translateY(-4px); }
+        .note-card:hover:nth-child(even) { transform: rotate(0deg) translateY(-4px); }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.5);
+            z-index: 50;
+            justify-content: center;
+            align-items: center;
+        }
+        .modal.active {
+            display: flex;
+        }
+        .empty {
+            background-color: transparent;
+            cursor: default;
+        }
+        /* スクロールバーのカスタマイズ */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+        
+        /* AI機能用のスタイル */
+        .ai-glow {
+            animation: glow 2s infinite alternate;
+        }
+        @keyframes glow {
+            from { box-shadow: 0 0 5px #bfdbfe; }
+            to { box-shadow: 0 0 15px #60a5fa; }
+        }
+        .loading-dots:after {
+            content: ' .';
+            animation: dots 1.5s steps(5, end) infinite;
+        }
+        @keyframes dots {
+            0%, 20% { content: ' .'; }
+            40% { content: ' ..'; }
+            60% { content: ' ...'; }
+            80%, 100% { content: ''; }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col md:flex-row text-slate-700">
+
+    <!-- 左側：カレンダーエリア -->
+    <div class="w-full md:w-80 lg:w-96 flex-none bg-white shadow-lg p-4 lg:p-6 flex flex-col border-r border-slate-200 h-auto md:h-screen sticky top-0 overflow-y-auto overflow-x-hidden z-20 calendar-wrapper">
+        <div class="mb-4 lg:mb-6 text-center">
+            <h1 class="text-2xl font-bold text-slate-800 mb-1">
+                <i class="fa-regular fa-calendar-check text-blue-500 mr-2"></i>カウントダウン
+            </h1>
+            <p class="text-sm text-slate-500">日付をクリックして付箋を作成</p>
+        </div>
+
+        <!-- カレンダー操作 -->
+        <div class="flex justify-between items-center mb-4">
+            <button onclick="changeMonth(-1)" class="p-2 hover:bg-slate-100 rounded-full w-10 h-10 transition flex-shrink-0">
+                <i class="fa-solid fa-chevron-left"></i>
+            </button>
+            <h2 id="currentMonthLabel" class="text-xl font-bold text-slate-700 whitespace-nowrap"></h2>
+            <button onclick="changeMonth(1)" class="p-2 hover:bg-slate-100 rounded-full w-10 h-10 transition flex-shrink-0">
+                <i class="fa-solid fa-chevron-right"></i>
+            </button>
+        </div>
+
+        <!-- 曜日ヘッダー -->
+        <div class="grid grid-cols-7 gap-1 mb-2 text-center text-xs font-bold text-slate-400">
+            <div class="text-red-400">日</div>
+            <div>月</div>
+            <div>火</div>
+            <div>水</div>
+            <div>木</div>
+            <div>金</div>
+            <div class="text-blue-400">土</div>
+        </div>
+
+        <!-- カレンダー本体 -->
+        <div id="calendarGrid" class="grid grid-cols-7 gap-1 flex-grow mb-4">
+            <!-- JSで生成されます -->
+        </div>
+
+        <div class="mt-auto text-center pb-4">
+            <button onclick="goToToday()" class="text-sm text-blue-500 hover:text-blue-700 underline">今日に戻る</button>
+        </div>
+    </div>
+
+    <!-- 右側：付箋エリア -->
+    <div class="flex-1 p-6 md:p-8 overflow-y-auto h-auto md:h-screen bg-slate-50 relative z-10">
+        
+        <!-- AIスマート入力エリア -->
+        <div class="mb-8 bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+            <label class="block text-sm font-bold text-slate-600 mb-2 flex items-center">
+                <i class="fa-solid fa-wand-magic-sparkles text-yellow-400 mr-2"></i>AIで予定を追加
+            </label>
+            <div class="flex flex-col sm:flex-row gap-2">
+                <input type="text" id="aiInput" placeholder="例: 来週の日曜日は遊園地に行く、12月25日はクリスマス..." 
+                    class="flex-1 bg-slate-100 border-none rounded-lg p-3 text-slate-700 focus:ring-2 focus:ring-blue-300 outline-none transition"
+                    onkeypress="handleAIEnter(event)">
+                <button onclick="handleAISmartAdd()" id="aiBtn" class="bg-gradient-to-r from-blue-500 to-indigo-500 text-white px-6 py-2 rounded-lg font-bold hover:shadow-lg transition flex items-center justify-center whitespace-nowrap">
+                    <span>作成</span>
+                </button>
+            </div>
+            <p id="aiStatus" class="text-xs text-slate-400 mt-2 h-4 pl-1 font-medium transition-all"></p>
+        </div>
+
+        <div class="flex justify-between items-end mb-6">
+            <h2 class="text-2xl font-bold text-slate-700">
+                あなたの予定
+                <span id="noteCount" class="ml-2 text-sm font-normal bg-slate-200 px-2 py-1 rounded-full text-slate-600">0</span>
+            </h2>
+            <div class="text-sm text-slate-400">
+                <i class="fa-solid fa-cloud text-slate-300 mr-1"></i> 自動保存
+            </div>
+        </div>
+
+        <!-- 付箋リスト -->
+        <div id="notesContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            <!-- JSで生成されます -->
+            <div id="emptyState" class="col-span-full text-center py-20 text-slate-400 hidden">
+                <i class="fa-regular fa-note-sticky text-6xl mb-4 text-slate-200"></i>
+                <p>予定はまだありません。<br>カレンダーをクリックするか、AIに話しかけて追加しましょう！</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- モーダル（予定追加用） -->
+    <div id="eventModal" class="modal">
+        <div class="bg-white rounded-2xl shadow-2xl p-6 w-11/12 max-w-sm transform transition-all scale-100">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-bold text-slate-700">新しい予定を追加</h3>
+                <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-times text-xl"></i>
+                </button>
+            </div>
+            
+            <div class="mb-4">
+                <label class="block text-xs font-bold text-slate-500 mb-1">日付</label>
+                <div id="selectedDateDisplay" class="text-xl font-bold text-blue-600 mb-3"></div>
+                
+                <label for="eventTitle" class="block text-xs font-bold text-slate-500 mb-1">イベント名</label>
+                <input type="text" id="eventTitle" placeholder="例: 誕生日、旅行、締切..." 
+                    class="w-full bg-slate-100 border-none rounded-lg p-3 text-slate-700 focus:ring-2 focus:ring-blue-300 outline-none"
+                    onkeypress="handleEnter(event)">
+            </div>
+
+            <div class="flex space-x-2">
+                <button onclick="closeModal()" class="flex-1 py-2 rounded-lg text-slate-500 hover:bg-slate-100 transition font-bold">キャンセル</button>
+                <button onclick="saveEventManual()" class="flex-1 py-2 rounded-lg bg-blue-500 text-white hover:bg-blue-600 transition shadow-lg shadow-blue-200 font-bold">
+                    作成する
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 削除確認モーダル（追加） -->
+    <div id="deleteModal" class="modal">
+        <div class="bg-white rounded-2xl shadow-2xl p-6 w-11/12 max-w-sm transform transition-all scale-100 text-center">
+            <div class="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <i class="fa-solid fa-trash-can text-red-500 text-2xl"></i>
+            </div>
+            <h3 class="text-lg font-bold text-slate-700 mb-2">付箋をはがしますか？</h3>
+            <p class="text-sm text-slate-500 mb-6">この操作は元に戻せません。</p>
+            
+            <div class="flex space-x-2">
+                <button onclick="closeDeleteModal()" class="flex-1 py-2 rounded-lg text-slate-500 hover:bg-slate-100 transition font-bold">キャンセル</button>
+                <button onclick="executeDelete()" class="flex-1 py-2 rounded-lg bg-red-500 text-white hover:bg-red-600 transition shadow-lg shadow-red-200 font-bold">
+                    削除する
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Gemini API 設定 ---
+        const apiKey = ""; 
+
+        // --- 設定と状態 ---
+        const colors = [
+            'bg-yellow-100 text-yellow-800 border-yellow-200',
+            'bg-pink-100 text-pink-800 border-pink-200',
+            'bg-blue-100 text-blue-800 border-blue-200',
+            'bg-green-100 text-green-800 border-green-200',
+            'bg-purple-100 text-purple-800 border-purple-200',
+            'bg-orange-100 text-orange-800 border-orange-200',
+        ];
+
+        let currentDate = new Date();
+        let selectedDate = null;
+        let events = [];
+        let deleteTargetId = null; // 削除対象のIDを一時保存
+
+        // --- 初期化 ---
+        document.addEventListener('DOMContentLoaded', () => {
+            loadEvents();
+            renderCalendar();
+            renderNotes();
+        });
+
+        // --- ローカルストレージ操作 ---
+        function loadEvents() {
+            const stored = localStorage.getItem('countdown_events');
+            if (stored) {
+                events = JSON.parse(stored);
+                events = events.filter(e => e.date && e.title);
+            }
+        }
+
+        function saveEventsToStorage() {
+            localStorage.setItem('countdown_events', JSON.stringify(events));
+            updateNoteCount();
+        }
+
+        function updateNoteCount() {
+            document.getElementById('noteCount').textContent = events.length;
+        }
+
+        // --- Gemini API 呼び出し関数 ---
+        async function callGemini(prompt) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }]
+            };
+
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) throw new Error(`API Error: ${response.status}`);
+                
+                const data = await response.json();
+                return data.candidates?.[0]?.content?.parts?.[0]?.text || null;
+            } catch (error) {
+                console.error("Gemini API Error:", error);
+                return null;
+            }
+        }
+
+        // --- AI スマート追加機能 ---
+        function handleAIEnter(e) {
+            if (e.key === 'Enter') handleAISmartAdd();
+        }
+
+        async function handleAISmartAdd() {
+            const input = document.getElementById('aiInput');
+            const status = document.getElementById('aiStatus');
+            const btn = document.getElementById('aiBtn');
+            const text = input.value.trim();
+
+            if (!text) return;
+
+            // UIをロード中に
+            status.textContent = 'AIが日付を考えています...';
+            status.className = 'text-xs text-blue-500 mt-2 h-4 pl-1 font-bold loading-dots';
+            btn.disabled = true;
+            btn.classList.add('opacity-50', 'cursor-not-allowed');
+
+            const todayStr = formatDateStr(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+            
+            // プロンプト作成
+            const prompt = `
+                Current Date: ${todayStr}
+                User Input: "${text}"
+                
+                Task: Extract the event title and the target date (YYYY-MM-DD) from the user input.
+                If the year is not specified, assume the next occurrence of that date relative to Current Date.
+                
+                Return ONLY a JSON object like: { "title": "Event Name", "date": "YYYY-MM-DD" }
+                Do not include markdown formatting.
+            `;
+
+            try {
+                const resultText = await callGemini(prompt);
+                const cleanJson = resultText.replace(/```json|```/g, '').trim();
+                const result = JSON.parse(cleanJson);
+
+                if (result && result.title && result.date) {
+                    await createEvent(result.date, result.title, true); // true = use AI for decoration
+                    input.value = '';
+                    status.textContent = `「${result.title}」を追加しました✨`;
+                    status.className = 'text-xs text-green-500 mt-2 h-4 pl-1 font-bold';
+                    setTimeout(() => status.textContent = '', 3000);
+                } else {
+                    status.textContent = '日付を理解できませんでした。';
+                    status.className = 'text-xs text-red-400 mt-2 h-4 pl-1';
+                }
+            } catch (e) {
+                console.error(e);
+                status.textContent = 'エラーが発生しました。';
+                status.className = 'text-xs text-red-400 mt-2 h-4 pl-1';
+            } finally {
+                btn.disabled = false;
+                btn.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+        }
+
+        // --- AI デコレーション機能 ---
+        async function enrichEventWithAI(event) {
+            // 既にメッセージがあればスキップ
+            if (event.aiMessage) return;
+
+            const prompt = `
+                Event: "${event.title}"
+                Date: ${event.date}
+                
+                Task: Generate a very short, cheerful, and encouraging message (max 20 characters) in Japanese for this upcoming event. Also select one matching emoji.
+                
+                Return ONLY a JSON object: { "message": "Short message", "emoji": "🎉" }
+                Do not include markdown formatting.
+            `;
+
+            try {
+                // UI上で「AI処理中」を示すために、一時的にプロパティをセットして再描画してもよいが、
+                // ここではサイレントに更新して、完了後に再描画する
+                const resultText = await callGemini(prompt);
+                const cleanJson = resultText.replace(/```json|```/g, '').trim();
+                const result = JSON.parse(cleanJson);
+
+                if (result) {
+                    // イベントを更新
+                    const targetEvent = events.find(e => e.id === event.id);
+                    if (targetEvent) {
+                        targetEvent.aiMessage = result.message;
+                        targetEvent.emoji = result.emoji;
+                        saveEventsToStorage();
+                        renderNotes(); // 更新を反映
+                    }
+                }
+            } catch (e) {
+                console.error("AI Enrichment failed", e);
+            }
+        }
+
+        // --- カレンダーロジック ---
+        function renderCalendar() {
+            const year = currentDate.getFullYear();
+            const month = currentDate.getMonth();
+
+            document.getElementById('currentMonthLabel').textContent = `${year}年 ${month + 1}月`;
+
+            const firstDay = new Date(year, month, 1);
+            const lastDay = new Date(year, month + 1, 0);
+            const daysInMonth = lastDay.getDate();
+            const startDayOfWeek = firstDay.getDay();
+
+            const grid = document.getElementById('calendarGrid');
+            grid.innerHTML = '';
+
+            const today = new Date();
+            const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
+
+            for (let i = 0; i < startDayOfWeek; i++) {
+                const emptyCell = document.createElement('div');
+                emptyCell.className = 'calendar-day empty';
+                grid.appendChild(emptyCell);
+            }
+
+            for (let d = 1; d <= daysInMonth; d++) {
+                const cell = document.createElement('div');
+                cell.className = 'calendar-day flex flex-col items-center justify-center rounded-lg text-sm relative';
+                
+                if (isCurrentMonth && d === today.getDate()) {
+                    cell.classList.add('bg-blue-500', 'text-white', 'font-bold', 'shadow-md');
+                } else {
+                    cell.classList.add('text-slate-700', 'hover:bg-blue-50');
+                }
+
+                const dayOfWeek = (startDayOfWeek + d - 1) % 7;
+                if (!cell.classList.contains('bg-blue-500')) {
+                    if (dayOfWeek === 0) cell.classList.add('text-red-500');
+                    if (dayOfWeek === 6) cell.classList.add('text-blue-500');
+                }
+
+                const dateStr = formatDateStr(year, month, d);
+                const hasEvent = events.some(e => e.date === dateStr);
+                
+                cell.innerHTML = `
+                    <span>${d}</span>
+                    ${hasEvent ? '<span class="absolute bottom-1 w-1.5 h-1.5 bg-yellow-400 rounded-full"></span>' : ''}
+                `;
+                
+                cell.onclick = () => openModal(year, month, d);
+                grid.appendChild(cell);
+            }
+        }
+
+        function changeMonth(delta) {
+            currentDate.setMonth(currentDate.getMonth() + delta);
+            renderCalendar();
+        }
+
+        function goToToday() {
+            currentDate = new Date();
+            renderCalendar();
+        }
+
+        // --- モーダル操作 ---
+        function openModal(year, month, day) {
+            const d = new Date(year, month, day);
+            selectedDate = formatDateStr(year, month, day);
+            
+            const displayDate = `${year}年${month + 1}月${day}日 (${['日','月','火','水','木','金','土'][d.getDay()]})`;
+            
+            document.getElementById('selectedDateDisplay').textContent = displayDate;
+            document.getElementById('eventTitle').value = '';
+            document.getElementById('eventModal').classList.add('active');
+            
+            setTimeout(() => document.getElementById('eventTitle').focus(), 100);
+        }
+
+        function closeModal() {
+            document.getElementById('eventModal').classList.remove('active');
+        }
+
+        function handleEnter(e) {
+            if (e.key === 'Enter') saveEventManual();
+        }
+
+        // --- イベント作成共通処理 ---
+        async function createEvent(dateStr, title, useAI = false) {
+            const colorClass = colors[Math.floor(Math.random() * colors.length)];
+            
+            const newEvent = {
+                id: Date.now().toString(),
+                date: dateStr,
+                title: title,
+                colorClass: colorClass,
+                createdAt: new Date().toISOString(),
+                aiMessage: null, // 初期値
+                emoji: null
+            };
+
+            events.push(newEvent);
+            events.sort((a, b) => new Date(a.date) - new Date(b.date));
+            saveEventsToStorage();
+            
+            renderNotes();
+            renderCalendar();
+
+            // バックグラウンドでAI処理を実行
+            if (useAI) {
+                // UIフィードバックとして、直後のrenderNotesでローディング表示などができればベストだが、
+                // ここでは非同期で更新して勝手に表示される形にする
+                await enrichEventWithAI(newEvent);
+            } else {
+                // 手動追加の場合もAIデコレーションを行う（ユーザー体験向上のため）
+                await enrichEventWithAI(newEvent);
+            }
+        }
+
+        // モーダルからの保存
+        function saveEventManual() {
+            const title = document.getElementById('eventTitle').value.trim();
+            if (!title) return;
+            createEvent(selectedDate, title, true); // AIデコレーションを有効にする
+            closeModal();
+        }
+
+        // 削除フローの変更: confirm()を使わずモーダルを表示
+        function deleteEvent(id) {
+            deleteTargetId = id;
+            document.getElementById('deleteModal').classList.add('active');
+        }
+
+        function closeDeleteModal() {
+            document.getElementById('deleteModal').classList.remove('active');
+            deleteTargetId = null;
+        }
+
+        function executeDelete() {
+            if (deleteTargetId) {
+                events = events.filter(e => e.id !== deleteTargetId);
+                saveEventsToStorage();
+                renderNotes();
+                renderCalendar();
+            }
+            closeDeleteModal();
+        }
+
+        // --- 付箋描画ロジック ---
+        function renderNotes() {
+            const container = document.getElementById('notesContainer');
+            const emptyState = document.getElementById('emptyState');
+            
+            Array.from(container.children).forEach(child => {
+                if (child.id !== 'emptyState') container.removeChild(child);
+            });
+
+            if (events.length === 0) {
+                emptyState.classList.remove('hidden');
+                updateNoteCount();
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+
+            events.forEach(event => {
+                const targetDate = new Date(event.date);
+                const diffTime = targetDate - today;
+                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+                let daysDisplay = '';
+                let statusClass = '';
+
+                if (diffDays > 0) {
+                    daysDisplay = `<div class="text-4xl font-bold mb-1">あと<span class="text-5xl mx-1">${diffDays}</span>日</div>`;
+                } else if (diffDays === 0) {
+                    daysDisplay = `<div class="text-4xl font-bold mb-1 text-red-500">本日！</div>`;
+                    statusClass = 'animate-pulse';
+                } else {
+                    const passed = Math.abs(diffDays);
+                    daysDisplay = `<div class="text-xl font-bold mb-1 text-slate-500">${passed}日経過</div>`;
+                    statusClass = 'opacity-70 grayscale';
+                }
+
+                const dateParts = event.date.split('-');
+                const formattedDate = `${dateParts[0]}/${dateParts[1]}/${dateParts[2]}`;
+
+                // AIメッセージの表示部分
+                let aiContent = '';
+                if (event.aiMessage) {
+                    aiContent = `
+                        <div class="mt-2 pt-2 border-t border-black/10 text-sm font-bold text-slate-600 flex items-start">
+                            <span class="mr-1 text-lg">${event.emoji || '✨'}</span>
+                            <span>${event.aiMessage}</span>
+                        </div>
+                    `;
+                } else {
+                    // まだAIメッセージがない（生成中）の場合のプレースホルダー（あえて何も表示しないのもありだが、生成中感を出す）
+                    // ここではシンプルに何も出さない
+                }
+
+                const card = document.createElement('div');
+                // aiMessageがあるときは少し光らせてもいいかも
+                const glowClass = event.aiMessage ? '' : ''; 
+                
+                card.className = `note-card relative p-5 rounded-xl shadow-md border-b-4 ${event.colorClass} ${statusClass} ${glowClass} flex flex-col justify-between min-h-[14rem]`;
+                
+                card.innerHTML = `
+                    <button onclick="deleteEvent('${event.id}')" class="absolute top-2 right-2 w-8 h-8 rounded-full bg-white/30 hover:bg-white/60 flex items-center justify-center transition text-sm z-10">
+                        <i class="fa-solid fa-times"></i>
+                    </button>
+                    <div>
+                        <div class="text-xs opacity-70 font-bold mb-1 flex justify-between">
+                            <span><i class="fa-regular fa-clock mr-1"></i>${formattedDate}</span>
+                        </div>
+                        <h3 class="text-lg font-bold leading-tight break-words line-clamp-2">${event.title}</h3>
+                    </div>
+                    <div class="text-center mt-2 flex-grow flex flex-col justify-center">
+                        ${daysDisplay}
+                    </div>
+                    ${aiContent}
+                `;
+                container.appendChild(card);
+            });
+            updateNoteCount();
+        }
+
+        function formatDateStr(year, month, day) {
+            const m = (month + 1).toString().padStart(2, '0');
+            const d = day.toString().padStart(2, '0');
+            return `${year}-${m}-${d}`;
+        }
+    </script>
+</body>
+</html>
